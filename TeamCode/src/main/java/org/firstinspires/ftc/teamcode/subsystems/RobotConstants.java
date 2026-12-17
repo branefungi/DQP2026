@@ -19,14 +19,14 @@ public final class RobotConstants {
     public static double HIVE_OFFSET = 1.0;                  // inches
     public static double HIVE_INTO_GOAL_ACTIVE_DEG = 0.0;    // TODO: field heading pointing into goal when ACTIVE gate is up
     public static double HIVE_INTO_GOAL_INACTIVE_DEG = 0.0;  // TODO: same for INACTIVE
-    public static final double FLYWHEEL_P = 210;
+    public static final double FLYWHEEL_P = 250;
     public static final double FLYWHEEL_I = 0;
     public static final double FLYWHEEL_D = 0;
-    public static final double FLYWHEEL_F = 13.1;
-    public static final double TURRET_CENTER = 0.52;
+    public static final double FLYWHEEL_F = 13.9;
+    public static final double TURRET_CENTER = 0.6666;
     public static final double TURRET_STARTING_ANGLE = 0.0; // starting degrees from straight forward, clockwise is negative
-    public static final double TURRET_MIN_TICKS = 0.0;
-    public static final double TURRET_MAX_TICKS = 0.77;
+    public static final double TURRET_MIN_TICKS = 0.03;
+    public static final double TURRET_MAX_TICKS = 0.83;
     public static final double TURRET_TICKS_PER_DEGREE = 0.5/180.0;
     public static final double CAMERA_HEIGHT = 16.25; //camera inches above the ground
     public static final double CAMERA_FORWARD_OFFSET_IN = 0; //offset in direction camera is facing, in front of center is positive
@@ -38,10 +38,8 @@ public final class RobotConstants {
     public static final String TAG_BS = "BLUE SCORING";
     public static double[] toFWV2(double range){
         return new double[]{
-//                -3.4833*range +840,
-//                15.75*range +535
-                -29.395302238806 * range + 1676.4801,
-                34.492537313433 * range - 110
+                11.323 * range + 963.374,
+               0.5 //-0.0040089 * range + 0.76505
         };
 
     }

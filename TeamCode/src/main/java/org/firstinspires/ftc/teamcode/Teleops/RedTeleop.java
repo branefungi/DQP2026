@@ -5,6 +5,7 @@ import android.util.Size;
 import com.pedropathing.follower.Follower;
 
 import com.pedropathing.math.Pose;
+import com.pedropathing.math.Velocity;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -68,6 +69,8 @@ public class RedTeleop extends LinearOpMode {
     double transferPower = 0;
     double FWTarget1 = 0;
     double FWTarget2 = 0;
+    double fwPower1 = 0;
+    double fwPower2 = 0;
     double FWVal1 = 1450;
     double FWVal2 = 1000;
     boolean flowerDown = false;
@@ -95,12 +98,14 @@ public class RedTeleop extends LinearOpMode {
     protected ApriltagPos tagS;
     private Follower follower;
     private Pose pose;
+    private Velocity velocity;
     private boolean auto = false;
     private boolean a2Press = false;
     private double rangeRA = 30;
     private double rangeRS = 30;
     private double height;
     private double xPos = 0, yPos = 0, heading = 0;
+    private double xVel = 0, yVel = 0, headingVel = 0;
     private double leadK, shootXPos, shootYPos;
     private double headingOffset = 0;
     private final double startingAngle = TURRET_STARTING_ANGLE; // angle from straight forward (counterclockwise in degrees)
@@ -112,7 +117,7 @@ public class RedTeleop extends LinearOpMode {
     private static final double TURRET_MOVE_THRESHOLD = 0.015;
     private static final boolean shotTuning = true; //true for pidf, false for shooting
 
-    private static final boolean useReg = false;
+    private static final boolean useReg = true;
     private ElapsedTime clickCD = new ElapsedTime();
     PIDFCoefficients fwPID = new PIDFCoefficients(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F);
     private static final double FW_MAX_ACCEL = 1500;
@@ -152,13 +157,15 @@ public class RedTeleop extends LinearOpMode {
 
         flyWheel1 = hardwareMap.get(DcMotorEx.class, FLYWHEEL1);
         flyWheel1.setDirection(DcMotorEx.Direction.FORWARD);
-        flyWheel1.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        flyWheel1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         flyWheel1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        flyWheel1.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F));
 
         flyWheel2 = hardwareMap.get(DcMotorEx.class, FLYWHEEL2);
         flyWheel2.setDirection(DcMotorEx.Direction.REVERSE);
-        flyWheel2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+        flyWheel2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         flyWheel2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        flyWheel1.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F));
 
 
         turret = hardwareMap.get(Servo.class, TURRET_MOTOR);
@@ -199,9 +206,13 @@ public class RedTeleop extends LinearOpMode {
 
             follower.update();
             pose = follower.pose();
+            velocity = follower.velocity();
             xPos = pose.x();
             yPos = pose.y();
             heading = pose.heading();
+            xVel = velocity.vx;
+            yVel = velocity.vy;
+            headingVel = velocity.omega;
             rangeRA = tagA.findRange(xPos, yPos);
             rangeRS = tagS.findRange(xPos, yPos);
 
@@ -231,6 +242,7 @@ public class RedTeleop extends LinearOpMode {
             // set initial values
             if(!auto && !gamepad1.x){
                 intakePower = 0;
+                transferPower = 0;
             }
 
 
@@ -253,15 +265,7 @@ public class RedTeleop extends LinearOpMode {
 
                 }
             }
-//            if(clickCD.seconds() > 0.2){
-//                if(gamepad2.dpad_right){
-//                    turretTarget += 0.01;
-//                    clickCD.reset();
-//                } else if (gamepad2.dpad_left) {
-//                    turretTarget -= 0.01;
-//                    clickCD.reset();
-//                }
-//            }
+
             turretTarget = Range.clip(turretTarget, lowLimit, highLimit);
             turret.setPosition(turretTarget);
 
@@ -295,50 +299,12 @@ public class RedTeleop extends LinearOpMode {
                 firing();
             }
 
-//            // parking
-//            boolean brakeButton = /*gamepad1.x ||*/ (gamepad2.right_trigger > 0.7 && gamepad2.left_trigger > 0.7);
-//            if(brakeButton){
-//                //brake();
-//            }
-
 
             // apply final values
             intake.setPower(intakePower);
-
-
-            transferPower = intakePower;
-
-//            if(clickCD.seconds() > 0.2){
-//                if(gamepad2.dpad_up){
-//                    p += 5;
-//                    clickCD.reset();
-//                } else if (gamepad2.dpad_down) {
-//                    p -= 5;
-//                    clickCD.reset();
-//                }else if (gamepad2.dpad_right) {
-//                    f += 0.25;
-//                    clickCD.reset();
-//                }else if (gamepad2.dpad_left) {
-//                    f -= 0.25;
-//                    clickCD.reset();
-//                }
-//            }
-//            flyWheel1.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,new PIDFCoefficients(p, FLYWHEEL_I, FLYWHEEL_D, f));
-//            flyWheel2.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER,new PIDFCoefficients(p, FLYWHEEL_I, FLYWHEEL_D, f));
-
             transfer.setPower(transferPower);
-            double step = FW_MAX_ACCEL * rampTimer.seconds();
-            rampTimer.reset();
-            rampedTarget += Range.clip(FWTarget1 - rampedTarget, -step, step);
-
-            double fwPower = 0;
-            if (FWTarget1 > 0) {
-                double error = rampedTarget - FWV1;
-                fwPower = Range.clip(FW_KF * rampedTarget + FW_KP * error, 0, FW_MAX_POWER);
-            }
-            flyWheel1.setPower(fwPower);
-            flyWheel2.setPower(fwPower);
-            telemetry.addData("fwPower", fwPower);
+            flyWheel1.setVelocity(FWTarget1);
+            flyWheel2.setVelocity(FWTarget1);
             stopper.setPosition(stopperPos);
             flap.setPosition(flapPos);
 
@@ -412,10 +378,12 @@ public class RedTeleop extends LinearOpMode {
     public void setIntakePower(){
         if (gamepad1.left_trigger > 0.1) {
             stopperPos = STOPPER_CLOSED;
+            transferPower = 1;
             intakePower = 1;
         } else if(gamepad1.a){
             stopperPos = STOPPER_OPEN;
-            intakePower = -0.3;
+            transferPower = 0;
+            intakePower = -0.5;
         }
     }
 
@@ -492,7 +460,7 @@ public class RedTeleop extends LinearOpMode {
             range = tagA.findRange(xPos, yPos);
         }
 
-        turretTarget = turretTarget - startingAngle - Math.toDegrees(heading);
+        turretTarget = turretTarget - startingAngle - Math.toDegrees(heading) - 0.1 * headingVel;
 
         turretTarget = TURRET_TICKS_PER_DEGREE * (turretTarget) + TURRET_CENTER; // convert to encoder ticks + test
         if (turretTarget > highLimit + (TURRET_TICKS_PER_DEGREE) * 30.0) { //wrap angle
@@ -533,7 +501,8 @@ public class RedTeleop extends LinearOpMode {
                         flapPos += 0.05;
                         clickCD.reset();
                     }
-                } else {
+                }
+                else {
                     if (gamepad1.dpad_up) {
                         FW_KF += 0.00002;
                         clickCD.reset();
@@ -563,10 +532,8 @@ public class RedTeleop extends LinearOpMode {
                 FWTarget2 = range * 0 + 800;
                 feedPower = 1;
             } else {
-                // Use shared flywheel regressions from RobotConstants.
-
-                double[] targets = toFWV2(range);
-                FWTarget1 = targets[0];
+                FWTarget1 = toFWV2(range)[0];
+                flapPos = toFWV2(range)[1];
 
                 if (gamepad2.left_bumper && gamepad2.right_bumper) {
                     FWTarget1 = 700;
@@ -592,6 +559,7 @@ public class RedTeleop extends LinearOpMode {
             if (!atSpeed && !fwReady) settleTimer.reset();
             if (settleTimer.milliseconds() >= FW_SETTLE_MS) fwReady = true;
             intakePower = fwReady ? feedPower : 0;
+            transferPower = fwReady ? feedPower : 0;
         } else {
             stopperPos = STOPPER_CLOSED; // closed 0.61
             if(idle) {
@@ -616,6 +584,7 @@ public class RedTeleop extends LinearOpMode {
         telemetry.addData("range", range);
         telemetry.addData("xPos", xPos);
         telemetry.addData("yPos", yPos);
+        telemetry.addData("omega", headingVel);
         telemetry.addData("Range RA", rangeRA);
         telemetry.addData("Range RS", rangeRS);
         telemetry.addData("Audience", tagA);
@@ -634,17 +603,13 @@ public class RedTeleop extends LinearOpMode {
         telemetry.addData("Turret Ticks", turret.getPosition());
         telemetry.addData("is Deadzone", isDeadzone);
         telemetry.addData("Turret settling", turretTimer.milliseconds() < TURRET_SETTLE_MS);
-        telemetry.addData("Camera State",
-                visionPortal.getCameraState());
+        telemetry.addData("Camera State", visionPortal.getCameraState());
 
-        telemetry.addData("Camera FPS",
-                visionPortal.getFps());
+        telemetry.addData("Camera FPS", visionPortal.getFps());
 
-        telemetry.addData("Camera Settings Applied",
-                cameraSettingsApplied);
+        telemetry.addData("Camera Settings Applied", cameraSettingsApplied);
 
-        telemetry.addData("Raw Tag Count",
-                aprilTag.getDetections().size());
+        telemetry.addData("Raw Tag Count", aprilTag.getDetections().size());
 
 
         telemetry.update();
