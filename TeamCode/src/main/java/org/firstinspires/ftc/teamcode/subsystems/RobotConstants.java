@@ -11,6 +11,8 @@ public final class RobotConstants {
     public static final String FLYWHEEL2 = "FW2";
     public static final String FLYWHEEL_TWO_MOTOR = "FW2";
     public static final String STOPPER_SERVO = "stopper";
+    public static final double STOPPER_OPEN = 0.42;
+    public static final double STOPPER_CLOSED = 0.7;
     public static final String FLAP_SERVO = "flap";
     public static final String WEBCAM = "Webcam 1";
     public static final String FLOWER_THING = "flower thing";
@@ -24,9 +26,9 @@ public final class RobotConstants {
     public static final double TURRET_CENTER = 0.52;
     public static final double TURRET_STARTING_ANGLE = 0.0; // starting degrees from straight forward, clockwise is negative
     public static final double TURRET_MIN_TICKS = 0.0;
-    public static final double TURRET_MAX_TICKS = 0.7;
+    public static final double TURRET_MAX_TICKS = 0.77;
     public static final double TURRET_TICKS_PER_DEGREE = 0.5/180.0;
-    public static final double CAMERA_HEIGHT = 11; //camera inches above the ground
+    public static final double CAMERA_HEIGHT = 16.25; //camera inches above the ground
     public static final double CAMERA_FORWARD_OFFSET_IN = 0; //offset in direction camera is facing, in front of center is positive
     public static final double CAMERA_ANGLE = 60; // degrees from facing straight forward (angled up is positive)
     public static final int CAMERA_EXPOSURE_MS = 15;
