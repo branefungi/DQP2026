@@ -30,7 +30,7 @@ public final class RobotConstants {
     public static final double TURRET_TICKS_PER_DEGREE = 0.5/180.0;
     public static final double CAMERA_HEIGHT = 16.25; //camera inches above the ground
     public static final double CAMERA_FORWARD_OFFSET_IN = 0; //offset in direction camera is facing, in front of center is positive
-    public static final double CAMERA_ANGLE = 60; // degrees from facing straight forward (angled up is positive)
+    public static final double CAMERA_ANGLE =50; // degrees from facing straight forward (angled up is positive)
     public static final int CAMERA_EXPOSURE_MS = 15;
     public static final String TAG_RA = "RED AUDIENCE";
     public static final String TAG_RS = "RED SCORING";

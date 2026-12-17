@@ -110,14 +110,16 @@ public class RedTeleop extends LinearOpMode {
     private double lastSignificantTarget = TURRET_CENTER;
     private static final double TURRET_SETTLE_MS = 200.0;
     private static final double TURRET_MOVE_THRESHOLD = 0.015;
-    private static final boolean shotTuning = false; //true for pidf, false for shooting
+    private static final boolean shotTuning = true; //true for pidf, false for shooting
+
+    private static final boolean useReg = false;
     private ElapsedTime clickCD = new ElapsedTime();
     PIDFCoefficients fwPID = new PIDFCoefficients(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F);
     private static final double FW_MAX_ACCEL = 1500;
     //F first: set FW_KP to 0 and spin up without shooting. Adjust FW_KF until the speed settles on the target. With FW_KP at 0 it may not feed, which is fine here.
     //Then P: start at 0.003 and shoot full bursts, going up by 0.001 at a time. Stop when the speed starts to surge or buzz, then go back one step.
     //Max power last: if the belt stays quiet, try raising FW_MAX_POWER towards 1. If it skips, lower it.
-    private static double FW_KF = 0.00042;
+    private static double FW_KF = 0.00048;
     private static double FW_KP = 0;// 0.004;       // 3x stronger than before
     private static final double FW_MAX_POWER = 0.8;  // protects the belt
     //protected GoalPos createGoal() {return new GoalPos(30, 50, 15.5);} //update
@@ -515,35 +517,37 @@ public class RedTeleop extends LinearOpMode {
 
     public void firing(){
         if(clickCD.seconds() > 0.2){
-            if(shotTuning) {
-                if (gamepad1.dpad_up) {
-                    FWVal1 += 10;
-                    clickCD.reset();
-                } else if (gamepad1.dpad_down) {
-                    FWVal1 -= 10;
-                    clickCD.reset();
-                }
-                if (gamepad1.dpad_left) {
-                    flapPos -= 0.05;
-                    clickCD.reset();
-                } else if (gamepad1.dpad_right) {
-                    flapPos += 0.05;
-                    clickCD.reset();
-                }
-            }else{
-                if(gamepad1.dpad_up){
-                    FW_KF += 0.00002;
-                    clickCD.reset();
-                } else if (gamepad1.dpad_down) {
-                    FW_KF -= 0.00002;
-                    clickCD.reset();
-                }
-                if(gamepad1.dpad_left){
-                    FW_KP -= 0.0002;
-                    clickCD.reset();
-                } else if (gamepad1.dpad_right) {
-                    FW_KP += 0.0002;
-                    clickCD.reset();
+            if(!useReg) {
+                if (shotTuning) {
+                    if (gamepad1.dpad_up) {
+                        FWVal1 += 10;
+                        clickCD.reset();
+                    } else if (gamepad1.dpad_down) {
+                        FWVal1 -= 10;
+                        clickCD.reset();
+                    }
+                    if (gamepad1.dpad_left) {
+                        flapPos -= 0.05;
+                        clickCD.reset();
+                    } else if (gamepad1.dpad_right) {
+                        flapPos += 0.05;
+                        clickCD.reset();
+                    }
+                } else {
+                    if (gamepad1.dpad_up) {
+                        FW_KF += 0.00002;
+                        clickCD.reset();
+                    } else if (gamepad1.dpad_down) {
+                        FW_KF -= 0.00002;
+                        clickCD.reset();
+                    }
+                    if (gamepad1.dpad_left) {
+                        FW_KP -= 0.0002;
+                        clickCD.reset();
+                    } else if (gamepad1.dpad_right) {
+                        FW_KP += 0.0002;
+                        clickCD.reset();
+                    }
                 }
             }
         }
@@ -553,26 +557,27 @@ public class RedTeleop extends LinearOpMode {
         //FWTarget1 = range * 8 + 700 ;
         //FWTarget2 = range * 8 + 1000 ;
         //regression
+        if(useReg) {
+            if (false) {//range < 15) {
+                FWTarget1 = range * 0 + 900;
+                FWTarget2 = range * 0 + 800;
+                feedPower = 1;
+            } else {
+                // Use shared flywheel regressions from RobotConstants.
 
-        if(false){//range < 15) {
-            FWTarget1 = range * 0 + 900 ;
-            FWTarget2 = range * 0 + 800;
-            feedPower = 1;
-        } else {
-            // Use shared flywheel regressions from RobotConstants.
-            double[] targets = toFWV2(range);
-            //FWTarget1 = targets[0];
-            FWTarget2 = targets[1];
-            if(gamepad2.left_bumper && gamepad2.right_bumper){
-                FWTarget1 = 700;
-                FWTarget2 = 1000;
-            }
+                double[] targets = toFWV2(range);
+                FWTarget1 = targets[0];
+
+                if (gamepad2.left_bumper && gamepad2.right_bumper) {
+                    FWTarget1 = 700;
+                    FWTarget2 = 1000;
+                }
 
 //           FWTarget1 = 700;
 //           FWTarget2 = 1000;
-            feedPower = 1;
+                feedPower = 1;
+            }
         }
-
 
         if (gamepad1.x) {
             stopperPos = STOPPER_OPEN;  // open 0.42
@@ -604,7 +609,7 @@ public class RedTeleop extends LinearOpMode {
 
     public void botTelemetry(){
         telemetry.addData("p", FW_KP);
-        telemetry.addData("f", FW_KF);
+        telemetry.addData("f", FW_KF*1000);
         telemetry.addData("flap pos: ", flapPos);
         telemetry.addData("FWVal 1", FWVal1);
         telemetry.addData("FWVal 2", FWVal2);
