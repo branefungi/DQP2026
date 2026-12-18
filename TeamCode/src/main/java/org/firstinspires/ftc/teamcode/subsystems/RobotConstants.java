@@ -36,10 +36,18 @@ public final class RobotConstants {
     public static final String TAG_RS = "RED SCORING";
     public static final String TAG_BA = "BLUE AUDIENCE";
     public static final String TAG_BS = "BLUE SCORING";
-    public static double[] toFWV2(double range){
+    public static double[] toFWV(double range){
         return new double[]{
                 11.323 * range + 963.374,
                0.5 //-0.0040089 * range + 0.76505
+        };
+
+    }
+
+    public static double[] toFWVnear(double range){
+        return new double[]{
+                11.323 * range + 963.374,
+                0.5 //-0.0040089 * range + 0.76505
         };
 
     }

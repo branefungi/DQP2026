@@ -8,6 +8,7 @@ import com.pedropathing.math.Pose;
 import com.pedropathing.math.Velocity;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.AnalogInput;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
@@ -39,11 +40,10 @@ import java.util.concurrent.TimeUnit;
 
 @TeleOp(name = "Red Teleop", group = "TeleOp")
 public class RedTeleop extends LinearOpMode {
-    private double p = FLYWHEEL_P;
-    private double f = FLYWHEEL_F;
     private Drivetrain drivetrain;
     private DcMotorEx intake;
     private DcMotorEx transfer;
+    private AnalogInput[] transferSensors;
     private Servo turret;
     private DcMotorEx flyWheel1;
     private DcMotorEx flyWheel2;
@@ -59,6 +59,7 @@ public class RedTeleop extends LinearOpMode {
     private boolean streamStarted = false;
     private double camStreamingTime;
     private boolean cameraSettingsApplied = false;
+    boolean transferFull = false;
     double feedPower = 1;
     double flapPos = 0.5;
     boolean useWebcam = true;
@@ -155,18 +156,24 @@ public class RedTeleop extends LinearOpMode {
         transfer = hardwareMap.get(DcMotorEx.class, TRANSFER_MOTOR);
         transfer.setDirection(DcMotorEx.Direction.REVERSE);
 
+        transferSensors = new AnalogInput[]{
+                hardwareMap.get(AnalogInput.class, "ds1"),
+                hardwareMap.get(AnalogInput.class, "ds2"),
+                hardwareMap.get(AnalogInput.class, "ds3"),
+                hardwareMap.get(AnalogInput.class, "ds4"),
+        };
+
         flyWheel1 = hardwareMap.get(DcMotorEx.class, FLYWHEEL1);
         flyWheel1.setDirection(DcMotorEx.Direction.FORWARD);
         flyWheel1.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         flyWheel1.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        flyWheel1.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F));
+        flyWheel1.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, fwPID);
 
         flyWheel2 = hardwareMap.get(DcMotorEx.class, FLYWHEEL2);
         flyWheel2.setDirection(DcMotorEx.Direction.REVERSE);
         flyWheel2.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
         flyWheel2.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        flyWheel1.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F));
-
+        flyWheel1.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, fwPID);
 
         turret = hardwareMap.get(Servo.class, TURRET_MOTOR);
         turret.setDirection(Servo.Direction.REVERSE);
@@ -215,6 +222,7 @@ public class RedTeleop extends LinearOpMode {
             headingVel = velocity.omega;
             rangeRA = tagA.findRange(xPos, yPos);
             rangeRS = tagS.findRange(xPos, yPos);
+            transferFull = transferFull();
 
             //new stuff
             /*
@@ -244,7 +252,6 @@ public class RedTeleop extends LinearOpMode {
                 intakePower = 0;
                 transferPower = 0;
             }
-
 
             // all the movement controls.
             if(!auto){
@@ -368,7 +375,15 @@ public class RedTeleop extends LinearOpMode {
     }
 
 
+    public boolean transferFull(){
+        for(AnalogInput sensor : transferSensors){
+            double volts = sensor.getVoltage();
 
+            double distanceMM = (volts / 3.30) * 1000.0;
+            if(distanceMM > 90.0) return false;
+        }
+        return true;
+    }
 
 
 
@@ -378,8 +393,13 @@ public class RedTeleop extends LinearOpMode {
     public void setIntakePower(){
         if (gamepad1.left_trigger > 0.1) {
             stopperPos = STOPPER_CLOSED;
-            transferPower = 1;
-            intakePower = 1;
+            if(transferFull){
+                transferPower = 0;
+                intakePower = -0.5;
+            }else{
+                transferPower = 1;
+                intakePower = 1;
+            }
         } else if(gamepad1.a){
             stopperPos = STOPPER_OPEN;
             transferPower = 0;
@@ -532,8 +552,8 @@ public class RedTeleop extends LinearOpMode {
                 FWTarget2 = range * 0 + 800;
                 feedPower = 1;
             } else {
-                FWTarget1 = toFWV2(range)[0];
-                flapPos = toFWV2(range)[1];
+                FWTarget1 = toFWV(range)[0];
+                flapPos = toFWV(range)[1];
 
                 if (gamepad2.left_bumper && gamepad2.right_bumper) {
                     FWTarget1 = 700;
@@ -576,6 +596,7 @@ public class RedTeleop extends LinearOpMode {
     }
 
     public void botTelemetry(){
+        telemetry.addData("transferfull", transferFull);
         telemetry.addData("p", FW_KP);
         telemetry.addData("f", FW_KF*1000);
         telemetry.addData("flap pos: ", flapPos);
