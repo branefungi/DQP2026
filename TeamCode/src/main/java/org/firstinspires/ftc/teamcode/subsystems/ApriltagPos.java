@@ -102,7 +102,6 @@ public class ApriltagPos {
 
     @NonNull
     public String toString() {
-        return "(" + Math.round(x * 100)/100.0 + "," + Math.round(y * 100)/100.0 + "," + Math.round(z * 100)/100.0 + ")"
-                + " -> aim (" + Math.round(targetX() * 100)/100.0 + "," + Math.round(targetY() * 100)/100.0 + ") " + lastGate;
+        return "(" + Math.round(x * 100)/100.0 + "," + Math.round(y * 100)/100.0 + "," + Math.round(z * 100)/100.0 + ")";
     }
 }

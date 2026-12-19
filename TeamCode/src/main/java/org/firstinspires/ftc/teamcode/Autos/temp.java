@@ -424,8 +424,8 @@ public class temp extends LinearOpMode {
                     stopperPos = 0.61;  // open
                     isStalled = false;
                     //setting target velocity
-                    FWTarget1 = toFWV2(range)[0];
-                    FWTarget2 = toFWV2(range)[1];
+                    FWTarget1 = toFWV(range)[0];
+                    FWTarget2 = toFWV(range)[1];
                 })
                 .setExecute(()->{
                     if(Math.abs(FWV1) >= Math.abs(FWTarget1) && Math.abs(FWV2) >= Math.abs(FWTarget2)){
