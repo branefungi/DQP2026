@@ -209,7 +209,7 @@ public class RedTeleop extends LinearOpMode {
             if(!transferFull()){
                 transferFullTimer.reset();
             }
-            transferFull = transferFullTimer.milliseconds() > 100;
+            transferFull = transferFullTimer.milliseconds() > 100 && !gamepad2.left_bumper;
 
             leadK = 0.002 * range + 0.2; //0.0033
             shootXPos = xVel * leadK + xPos;
@@ -332,7 +332,7 @@ public class RedTeleop extends LinearOpMode {
             double volts = sensor.getVoltage();
 
             double distanceMM = (volts / 3.30) * 1000.0;
-            if(distanceMM > 90.0) return false;
+            if(distanceMM > 60.0) return false;
         }
         return true;
     }
@@ -501,10 +501,6 @@ public class RedTeleop extends LinearOpMode {
 
             FWTarget1 = toFWV(range)[0];
             flapPos = toFWV(range)[1];
-
-//            if (gamepad2.left_bumper && gamepad2.right_bumper) {
-//                FWTarget1 = 700;
-//            }
 
             feedPower = 1;
         }
