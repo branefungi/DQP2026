@@ -211,6 +211,9 @@ public class RedTeleop extends LinearOpMode {
                 cameraSettingsApplied = true;
                 cameraControls();
             }
+            if(gamepad2.y){
+                resetOdometry();
+            }
 
             follower.update();
             pose = follower.pose();
@@ -342,6 +345,15 @@ public class RedTeleop extends LinearOpMode {
         }
     }
 
+    public void resetOdometry(){
+        // must be in bottom left corner facing forward (from driver pov)
+        follower.setPose(new Pose(0,0,Math.toRadians(90)));
+        tagA.setPose(76, 51, Double.NaN);
+        tagS.setPose(50, 51, Double.NaN);
+        tagA.setFound(true);
+        tagS.setFound(true);
+    }
+
 
     public boolean transferFull(){
         for(AnalogInput sensor : transferSensors){
@@ -457,13 +469,13 @@ public class RedTeleop extends LinearOpMode {
                 }
             }
         }
-        if(gamepad2.x){
+        if(gamepad2.dpad_right){
             tagS.setZ(28);
             tagS.setStatus(ApriltagPos.Status.INACTIVE);
             tagA.setZ(54);
             tagA.setStatus(ApriltagPos.Status.ACTIVE);
         }
-        if(gamepad2.y){
+        if(gamepad2.dpad_left){
             tagS.setZ(54);
             tagS.setStatus(ApriltagPos.Status.ACTIVE);
             tagA.setZ(28);

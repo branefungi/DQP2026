@@ -35,11 +35,27 @@ public class ApriltagPos {
         lastGate = Status.NEITHER;
     }
 
+    public void setFound(boolean found){
+        this.found = found;
+    }
+
     /** Inches added to the camera's floor distance, for x/y only (height is unchanged) */
     public void setRangeCorrection(double n) { rangeCorrection = n; }
     public void setX(double n) { x = n; }
     public void setY(double n) { y = n; }
     public void setZ(double n) { z = n; }
+    public void setPose(double x, double y, double z){
+        if(Double.isFinite(x)) {
+            setX(x);
+        }
+        if(Double.isFinite(x)) {
+            setY(y);
+        }
+        if(Double.isFinite(x)) {
+            setZ(z);
+        }
+    }
+
     public void setStatus(Status status){ this.status = status; }
     public boolean isFound(){ return found; }
 
