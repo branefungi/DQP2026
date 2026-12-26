@@ -23,6 +23,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 import org.firstinspires.ftc.teamcode.pedro.Constants;
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.ApriltagPos;
+import org.firstinspires.ftc.teamcode.subsystems.PoseHistory;
 import static org.firstinspires.ftc.teamcode.subsystems.RobotConstants.*;
 import static org.firstinspires.ftc.teamcode.subsystems.RobotConstants.STOPPER_CLOSED;
 import static org.firstinspires.ftc.teamcode.subsystems.RobotConstants.STOPPER_OPEN;
@@ -76,6 +77,7 @@ public class RedTeleop extends LinearOpMode {
     boolean flowerDown = false;
     boolean lbDown = false;
     boolean FWPressed = false;
+    boolean firstIntake = true;
     double turretTarget = TURRET_CENTER;
     int head = 0;
     //front left = 0
@@ -107,7 +109,7 @@ public class RedTeleop extends LinearOpMode {
     private double height;
     private double xPos = 0, yPos = 0, heading = 0;
     private double xVel = 0, yVel = 0, headingVel = 0;
-    private double leadK, shootXPos, shootYPos;
+    private double shootXPos, shootYPos; // where the shot effectively comes from, including robot motion
     private double headingOffset = 0;
     private final double startingAngle = TURRET_STARTING_ANGLE; // angle from straight forward (counterclockwise in degrees)
     private final double lowLimit = TURRET_MIN_TICKS;
@@ -118,9 +120,20 @@ public class RedTeleop extends LinearOpMode {
     private static final double TURRET_SETTLE_MS = 200.0;
     private static final double TURRET_MOVE_THRESHOLD = 0.015;
     private static final boolean shotTuning = true; //true for pidf, false for shooting
-
+    private static boolean qorl = true;
     private static final boolean useReg = true;
+    private static final boolean moveShoot = true; // lead shots using robot velocity
     private ElapsedTime clickCD = new ElapsedTime();
+    private ElapsedTime stillTimer = new ElapsedTime(); // time since the robot last moved
+    private double offAxis = 0;
+    private boolean leadTooBig = false;
+    private boolean aimReady = false;
+    private boolean speedReady = false;
+    private double turretEstimate = TURRET_CENTER; // where the turret probably is, since the servo can't report it
+    private ElapsedTime turretLoopTimer = new ElapsedTime();
+    private final PoseHistory history = new PoseHistory();
+    private double cameraDelayMs = 0;
+
     PIDFCoefficients fwPID = new PIDFCoefficients(FLYWHEEL_P, FLYWHEEL_I, FLYWHEEL_D, FLYWHEEL_F);
        // ticks/s
 
@@ -130,8 +143,10 @@ public class RedTeleop extends LinearOpMode {
 
     @Override
     public void runOpMode() {
-        tagA = new ApriltagPos(-23, -38, 54);
-        tagS = new ApriltagPos(3.5, -35, 28);
+        tagA = new ApriltagPos(-23, -38, 54, HIVE_A_INTO_DEG);
+        tagS = new ApriltagPos(3.5, -35, 28, HIVE_S_INTO_DEG);
+        tagA.setRangeCorrection(CAMERA_RANGE_CORRECTION);
+        tagS.setRangeCorrection(CAMERA_RANGE_CORRECTION);
 
         // initializes movement motors
         drivetrain = new Drivetrain(hardwareMap, gamepad1, telemetry, false, fieldCentric);
@@ -176,7 +191,7 @@ public class RedTeleop extends LinearOpMode {
 
         flap = hardwareMap.get(Servo.class, FLAP_SERVO);
         flap.setDirection(Servo.Direction.FORWARD);
-        flap.setPosition(0.5);
+        flap.setPosition(0);
 
 
 
@@ -209,43 +224,42 @@ public class RedTeleop extends LinearOpMode {
             if(!transferFull()){
                 transferFullTimer.reset();
             }
-            transferFull = transferFullTimer.milliseconds() > 100 && !gamepad2.left_bumper;
-
-            leadK = 0.002 * range + 0.2; //0.0033
-            shootXPos = xVel * leadK + xPos;
-            shootYPos = yVel * leadK + yPos;
-            Range.clip(leadK, 0, 0.4);
+            transferFull = transferFullTimer.milliseconds() > 150;
 
             turretPos = turret.getPosition();
 
             FWV1 = flyWheel1.getVelocity();
             FWV2 = flyWheel2.getVelocity();
             // set initial values
-            if(!auto && !gamepad1.x){
+            if(!auto && !(gamepad1.x||gamepad1.right_trigger>0.2)){
                 intakePower = 0;
                 transferPower = 0;
             }
 
             // all the movement controls.
             if(!auto){
+                drivetrain.setShooting(gamepad1.x||gamepad1.right_trigger>0.2);
                 drivetrain.Teleop(heading);
             }
 
 
             //aiming
+            // keep aiming from odometry when the camera drops out
+            List<AprilTagDetection> detectedTags = null;
             if(visionPortal.getCameraState() == VisionPortal.CameraState.STREAMING){
-                List<AprilTagDetection> detectedTags = aprilTag.getFreshDetections();
-                aiming(detectedTags);
-                if(!tagA.isFound() && !tagS.isFound() || gamepad2.left_trigger > 0.2){
-                    turretTarget = TURRET_CENTER;
-                }
+                detectedTags = aprilTag.getFreshDetections();
+            }
+            aiming(detectedTags);
+            if(!tagA.isFound() && !tagS.isFound() || gamepad2.left_trigger > 0.2){
+                turretTarget = TURRET_CENTER;
             }
 
             turretTarget = Range.clip(turretTarget, lowLimit, highLimit);
             turret.setPosition(turretTarget);
+            updateAimReady();
 
             // intake controls
-            if(!gamepad1.x) {
+            if(!(gamepad1.x||gamepad1.right_trigger>0.2)) {
                 setIntakePower();
             }
             //flower thing
@@ -255,6 +269,8 @@ public class RedTeleop extends LinearOpMode {
             setIdlePower();
             if(!(gamepad1.left_trigger > 0.1 || gamepad2.left_trigger > 0.2)){ // disable if manual intake
                 firing();
+            } else if(!(gamepad1.x||gamepad1.right_trigger>0.2)){
+                FWTarget1 = idleSpeed(); // keep following the distance while intaking
             }
 
 
@@ -332,7 +348,7 @@ public class RedTeleop extends LinearOpMode {
             double volts = sensor.getVoltage();
 
             double distanceMM = (volts / 3.30) * 1000.0;
-            if(distanceMM > 60.0) return false;
+            if(distanceMM > 90.0) return false;
         }
         return true;
     }
@@ -344,6 +360,11 @@ public class RedTeleop extends LinearOpMode {
 
     public void setIntakePower(){
         if (gamepad1.left_trigger > 0.1) {
+            if(firstIntake){
+                transferFullTimer.reset();
+            }
+            firstIntake = false;
+
             stopperPos = STOPPER_CLOSED;
             if(transferFull){
                 rumble();
@@ -357,6 +378,8 @@ public class RedTeleop extends LinearOpMode {
             stopperPos = STOPPER_OPEN;
             transferPower = 0;
             intakePower = -0.5;
+        }else{
+            firstIntake = true;
         }
     }
 
@@ -379,23 +402,31 @@ public class RedTeleop extends LinearOpMode {
 
 
     public void aiming(List<AprilTagDetection> detectedTags){
+        // readings taken while parked are the most accurate, so track how long the robot has been still
+        if(Math.hypot(xVel, yVel) > 3 || Math.abs(headingVel) > 0.1){ // in/s, rad/s
+            stillTimer.reset();
+        }
+        boolean still = stillTimer.milliseconds() > 300;
+
         if(detectedTags != null) {
             for (AprilTagDetection detection : detectedTags) {
                 if (detection instanceof AprilTagClusterDetection) {
+                    // the frame is slightly old, so use where the robot and turret were when it was taken
+                    PoseHistory.Entry then = history.at(detection.frameAcquisitionNanoTime);
+                    if(then == null) continue;
+                    cameraDelayMs = (System.nanoTime() - detection.frameAcquisitionNanoTime) / 1e6;
+
                     camRange = detection.ftcPose.range - 4.31319 - CAMERA_FORWARD_OFFSET_IN;
-                    bearing = -detection.ftcPose.bearing;
+                    double tilt = Math.toRadians(CAMERA_ANGLE);
+                    bearing = Math.toDegrees(Math.atan2(detection.ftcPose.x, detection.ftcPose.y * Math.cos(tilt) + detection.ftcPose.z * Math.sin(tilt)));
                     elevation = -detection.ftcPose.elevation + CAMERA_ANGLE;
 
-                    bearing += startingAngle + Math.toDegrees(heading) + (turretPos - TURRET_CENTER) * (1 / TURRET_TICKS_PER_DEGREE);   // in degrees
+                    bearing += startingAngle + Math.toDegrees(then.heading) + (then.turret - TURRET_CENTER) * (1 / TURRET_TICKS_PER_DEGREE);   // in degrees
                     bearing = Math.toRadians(bearing);
                     elevation = Math.toRadians(elevation);
                     // update if close tag found
                     if (((AprilTagClusterDetection) detection).metadata.name.equals(targetTagId()[0])) {
-                        if (tagA.isFound() && !gamepad2.x) {
-                            tagA.update(0.2, xPos, yPos, bearing, elevation, camRange);
-                        } else {
-                            tagA.update(1, xPos, yPos, bearing, elevation, camRange);
-                        }
+                        updateTag(tagA, then, still);
                         if (tagA.status() == ApriltagPos.Status.ACTIVE) {
                             tagS.setZ(28);
                             tagS.setStatus(ApriltagPos.Status.INACTIVE);
@@ -404,18 +435,14 @@ public class RedTeleop extends LinearOpMode {
                             tagS.setZ(54);
                             tagS.setStatus(ApriltagPos.Status.ACTIVE);
                         }
-                        telemetry.addData("Bearing to goal", detection.ftcPose.bearing);
+                        //telemetry.addData("Bearing to goal", detection.ftcPose.bearing);
 
                         continue;
                     }
 
                     // update if far tag found
                     if (((AprilTagClusterDetection) detection).metadata.name.equals(targetTagId()[1])) {
-                        if (tagS.isFound() && !gamepad2.x) {
-                            tagS.update(0.2, xPos, yPos, bearing, elevation, camRange);
-                        } else {
-                            tagS.update(1, xPos, yPos, bearing, elevation, camRange);
-                        }
+                        updateTag(tagS, then, still);
                         if (tagS.status() == ApriltagPos.Status.ACTIVE) {
                             tagA.setZ(28);
                             tagA.setStatus(ApriltagPos.Status.INACTIVE);
@@ -424,7 +451,7 @@ public class RedTeleop extends LinearOpMode {
                             tagA.setZ(54);
                             tagA.setStatus(ApriltagPos.Status.ACTIVE);
                         }
-                        telemetry.addData("Bearing to goal", detection.ftcPose.bearing);
+                        //telemetry.addData("Bearing to goal", detection.ftcPose.bearing);
                         continue;
                     }
                 }
@@ -442,15 +469,30 @@ public class RedTeleop extends LinearOpMode {
             tagA.setZ(28);
             tagA.setStatus(ApriltagPos.Status.INACTIVE);
         }
-        if(tagS.status() == ApriltagPos.Status.ACTIVE){
-            turretTarget = tagS.findAngle(xPos, yPos);
-            range = tagS.findRange(xPos, yPos);
-        }else {
-            turretTarget = tagA.findAngle(xPos, yPos);
-            range = tagA.findRange(xPos, yPos);
+        boolean useS = tagS.status() == ApriltagPos.Status.ACTIVE;
+        ApriltagPos goal = useS ? tagS : tagA;
+        double intoDeg = useS ? HIVE_S_INTO_DEG : HIVE_A_INTO_DEG;
+
+
+        shootXPos = xPos;
+        shootYPos = yPos;
+        if(moveShoot){
+            for(int i = 0; i < 4; i++){
+                double leadTime = airTime(goal.findRange(shootXPos, shootYPos)) + SHOT_DELAY;
+                shootXPos = xPos + xVel * leadTime;
+                shootYPos = yPos + yVel * leadTime;
+            }
         }
 
-        turretTarget = turretTarget - startingAngle - Math.toDegrees(heading) - 0.1 * headingVel;
+        turretTarget = goal.findAngle(shootXPos, shootYPos);
+        range = goal.findRange(shootXPos, shootYPos);
+        offAxis = Math.abs(Math.IEEEremainder(turretTarget - intoDeg, 360));
+
+        // up close, or with a big lead, small speed errors turn into big misses
+        double leadAngle = Math.abs(Math.IEEEremainder(turretTarget - goal.findAngle(xPos, yPos), 360));
+        leadTooBig = Math.hypot(xVel, yVel) > 3 && (leadAngle > MAX_LEAD_DEG || range < MIN_MOVING_RANGE);
+
+        turretTarget = turretTarget - startingAngle - Math.toDegrees(heading) - Math.toDegrees(headingVel) * TURRET_DELAY;
         turretTarget = TURRET_TICKS_PER_DEGREE * (turretTarget) + TURRET_CENTER;
 
         if (turretTarget > highLimit + (TURRET_TICKS_PER_DEGREE) * 30.0) { //wrap angle
@@ -463,6 +505,49 @@ public class RedTeleop extends LinearOpMode {
         // hardware limit
         isDeadzone = turretTarget > highLimit || turretTarget < lowLimit;
         turretTarget = Range.clip(turretTarget, lowLimit, highLimit); //(Math.toDegrees(Math.atan(3.5 / range)));
+    }
+
+    public void updateTag(ApriltagPos tag, PoseHistory.Entry then, boolean still){
+        boolean usable = still || then.steady;
+        if(!tag.isFound() || gamepad2.x){
+            // first sighting: take it in full, but wait for the next frame if this one is unreliable
+            if(usable) tag.update(1, then.x, then.y, bearing, elevation, camRange);
+            return;
+        }
+        // keep correcting x/y while moving until there is a good parked fix, then only correct it when parked
+        double alphaXY = still || (usable && !tag.isConfirmed()) ? 0.2 : 0;
+        tag.update(alphaXY, 0.2, then.x, then.y, bearing, elevation, camRange);
+        if(still) tag.countStillReading();
+    }
+
+    public void updateAimReady(){
+        double dt = turretLoopTimer.seconds();
+        turretLoopTimer.reset();
+        turretEstimate += (turretTarget - turretEstimate) * Math.min(1, dt / TURRET_SETTLE_TIME);
+        double turretError = Math.abs(turretTarget - turretEstimate) / TURRET_TICKS_PER_DEGREE;
+
+        // with no goal found the turret is centered and the driver aims, so don't block the shot
+        boolean goalFound = tagA.isFound() || tagS.isFound();
+        boolean slowEnough = Math.hypot(xVel, yVel) <= MAX_SHOOT_SPEED;
+        aimReady = !goalFound || (!isDeadzone && !leadTooBig && slowEnough && turretError <= AIM_TOLERANCE_DEG);
+
+        boolean steady = turretError <= AIM_TOLERANCE_DEG && Math.abs(headingVel) <= MAX_CAMERA_TURN;
+        history.add(new PoseHistory.Entry(System.nanoTime(), xPos, yPos, heading, turretEstimate, steady));
+    }
+
+    /** true if any transfer sensor sees a ball */
+    public boolean hasBall(){
+        for(AnalogInput sensor : transferSensors){
+            if(sensor.getVoltage() / 3.30 * 1000.0 <= 90.0) return true;
+        }
+        return false;
+    }
+
+    /** wheel speed when not shooting: full shooting speed if holding balls, slower if empty, 0 if idle is off */
+    public double idleSpeed(){
+        if(!idle) return 0;
+        double shotSpeed = useReg ? toShot(range, offAxis)[0] : FWVal1;
+        return hasBall() ? shotSpeed : shotSpeed * IDLE_SCALE;
     }
 
     public void setIdlePower(){
@@ -478,17 +563,17 @@ public class RedTeleop extends LinearOpMode {
             if(!useReg) {
                 if (shotTuning) {
                     if (gamepad1.dpad_up) {
-                        FWVal1 += 10;
+                        FWVal1 += 5;
                         clickCD.reset();
                     } else if (gamepad1.dpad_down) {
-                        FWVal1 -= 10;
+                        FWVal1 -= 5;
                         clickCD.reset();
                     }
                     if (gamepad1.dpad_left) {
-                        flapPos -= 0.05;
+                        flapPos -= 0.01;
                         clickCD.reset();
                     } else if (gamepad1.dpad_right) {
-                        flapPos += 0.05;
+                        flapPos += 0.01;
                         clickCD.reset();
                     }
                 }
@@ -499,22 +584,46 @@ public class RedTeleop extends LinearOpMode {
   //    regression
         if(useReg) {
 
-            FWTarget1 = toFWV(range)[0];
-            flapPos = toFWV(range)[1];
+            double[] shot = toShot(range, offAxis);
+            FWTarget1 = shot[0];
+            flapPos = shot[1];
+
+            /*
+            if (gamepad1.dpad_up) {
+                qorl = true;
+            } else if (gamepad1.dpad_down) {
+                qorl = false;
+            }
+            if(qorl){
+                FWTarget1 = toFWVQ(range)[0];
+                flapPos = toFWVQ(range)[1];
+            }else{
+                FWTarget1 = toFWV(range)[0];
+                flapPos = toFWV(range)[1];
+            }*/
+
+//            if (gamepad2.left_bumper && gamepad2.right_bumper) {
+//                FWTarget1 = 700;
+//            }
 
             feedPower = 1;
         }
 
-        if (gamepad1.x) {
-            stopperPos = STOPPER_OPEN;  // open 0.42
-            if(isDeadzone){
+        if (gamepad1.x || gamepad1.right_trigger>0.2) {
+
+            if(isDeadzone || leadTooBig){
                 rumble();
             }
 
-            //setting target velocity
-            if(Math.abs(FWV1 - FWTarget1) <= FW_TOLERANCE && Math.abs(FWV2 - FWTarget1) <= FW_TOLERANCE) {
+            // checked every loop, so feeding pauses between balls until the wheel and aim are ready again
+            speedReady = Math.abs(FWV1 - FWTarget1) <= FW_TOLERANCE && Math.abs(FWV2 - FWTarget1) <= FW_TOLERANCE;
+            if(speedReady && aimReady) {
                 intakePower = feedPower;
-                transferPower = feedPower;
+                transferPower = 0.9;
+                stopperPos = STOPPER_OPEN;
+            } else {
+                intakePower = 0;
+                transferPower = 0;
             }
         } else {
             stopperPos = STOPPER_CLOSED; // closed 0.61
@@ -534,10 +643,23 @@ public class RedTeleop extends LinearOpMode {
     }
 
     public void botTelemetry(){
-        telemetry.addData("flap pos: ", flapPos);
-
+        telemetry.addLine();
         telemetry.addData("range", range);
-        telemetry.addData("targetVel1", FWTarget1);
+        telemetry.addData("offAxis", offAxis);
+        telemetry.addData("    flap pos:    ", flapPos);
+        if(useReg){
+            telemetry.addData("    Reg FWVal 1: ", FWTarget1);
+        }else{
+            telemetry.addData("    FWVal 1:     ", FWVal1);
+        }
+        telemetry.addLine();
+
+        telemetry.addData("speed ready", speedReady);
+        telemetry.addData("aim ready", aimReady);
+        telemetry.addData("lead too big", leadTooBig);
+        telemetry.addData("camera delay ms", cameraDelayMs);
+        telemetry.addData("parked fix A / S", tagA.isConfirmed() + " / " + tagS.isConfirmed());
+        telemetry.addData("idle", idle);
         telemetry.addData("speed 1", FWV1);
         telemetry.addData("speed 2", FWV2);
         telemetry.addData("turretPos", turretPos);
@@ -555,7 +677,7 @@ public class RedTeleop extends LinearOpMode {
         telemetry.addData("Scoring", tagS);
         telemetry.addData("scoring status", tagS.status());
 
-        telemetry.addData("FWVal 1", FWVal1);
+
 
 
         telemetry.addData("is Deadzone", isDeadzone);
@@ -563,7 +685,7 @@ public class RedTeleop extends LinearOpMode {
 
         telemetry.addData("Camera State", visionPortal.getCameraState());
         telemetry.addData("Camera Settings Applied", cameraSettingsApplied);
-
+        telemetry.addData("qorl: ", qorl);
         telemetry.update();
 
 

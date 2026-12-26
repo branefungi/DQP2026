@@ -20,6 +20,8 @@ public class ApriltagPos {
     private Status status;
     // last definite gate reading, so the offset doesn't flicker off while z passes through the 33–48 band
     private Status lastGate;
+    private double rangeCorrection = 0;
+    private int stillReadings = 0;
 
     public ApriltagPos(double X, double Y, double Z) {
         found = false;
@@ -33,11 +35,18 @@ public class ApriltagPos {
         lastGate = Status.NEITHER;
     }
 
+    /** Inches added to the camera's floor distance, for x/y only (height is unchanged) */
+    public void setRangeCorrection(double n) { rangeCorrection = n; }
     public void setX(double n) { x = n; }
     public void setY(double n) { y = n; }
     public void setZ(double n) { z = n; }
     public void setStatus(Status status){ this.status = status; }
     public boolean isFound(){ return found; }
+
+    /** Call for each reading taken while parked. Parked readings are the most accurate */
+    public void countStillReading(){ stillReadings++; }
+    /** true once there are enough parked readings to stop trusting ones taken while moving */
+    public boolean isConfirmed(){ return stillReadings >= 10; }
 
     /** Raw filtered tag position */
     public double x() { return x; }
@@ -48,11 +57,7 @@ public class ApriltagPos {
 
     /** Field-heading (radians) pointing "back into the goal" for the current gate, or NaN if unknown */
     private double intoGoalHeading() {
-        switch (lastGate) {
-            case ACTIVE:   return Math.toRadians(RobotConstants.HIVE_INTO_GOAL_ACTIVE_DEG);
-            case INACTIVE: return Math.toRadians(RobotConstants.HIVE_INTO_GOAL_INACTIVE_DEG);
-            default:       return Double.NaN;
-        }
+        return Math.toRadians(intoDeg);
     }
 
     /** Aim point = tag position pushed HIVE_OFFSET inches into the goal */
@@ -67,16 +72,22 @@ public class ApriltagPos {
     }
 
     public void update(double alpha, double X, double Y, double heading, double elevation, double dist){
+        update(alpha, alpha, X, Y, heading, elevation, dist);
+    }
+
+    /** alphaXY and alphaZ are how much of the new reading to mix in (0 = keep the old value, 1 = replace it) */
+    public void update(double alphaXY, double alphaZ, double X, double Y, double heading, double elevation, double dist){
         double phi = Math.PI/2 - elevation;
-        double x2 = X + dist * Math.cos(heading) * Math.sin(phi);
-        double y2 = Y + dist * Math.sin(heading) * Math.sin(phi);
+        double floorDist = dist * Math.sin(phi) + rangeCorrection;
+        double x2 = X + floorDist * Math.cos(heading);
+        double y2 = Y + floorDist * Math.sin(heading);
         double z2 = RobotConstants.CAMERA_HEIGHT + dist * Math.cos(phi);
         if(Double.isFinite(x2) && Double.isFinite(y2) && Double.isFinite(z2)) {
             found = true;
             zLast = z;
-            x = x * (1 - alpha) + x2 * alpha;
-            y = y * (1 - alpha) + y2 * alpha;
-            z = z * (1 - alpha) + z2 * alpha;
+            x = x * (1 - alphaXY) + x2 * alphaXY;
+            y = y * (1 - alphaXY) + y2 * alphaXY;
+            z = z * (1 - alphaZ) + z2 * alphaZ;
         }
         if(found){
             if(z > 48) {
@@ -91,7 +102,12 @@ public class ApriltagPos {
             }
         }
     }
+    private double intoDeg = Double.NaN; // NaN = no offset
 
+    public ApriltagPos(double X, double Y, double Z, double intoDeg) {
+        this(X, Y, Z);
+        this.intoDeg = intoDeg;
+    }
     public double findRange(double X, double Y){
         return Math.hypot(targetX() - X, targetY() - Y);
     }
