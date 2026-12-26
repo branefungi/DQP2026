@@ -10,6 +10,7 @@ import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Gamepad;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.IMU;
+import com.qualcomm.robotcore.util.ElapsedTime;
 import com.qualcomm.robotcore.util.Range;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
@@ -34,6 +35,9 @@ public class Drivetrain{
     private Telemetry telemetry;
     private boolean showTelemetry;
     private boolean fieldCentric;
+    private boolean shooting = false;
+    private double cmdX = 0, cmdY = 0; // last translation command, after slow mode
+    private ElapsedTime loopTimer = new ElapsedTime();
 
 
 
@@ -59,6 +63,11 @@ public class Drivetrain{
         //pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, "pinpoint");
     }
 
+    /** While shooting, slow mode is on and acceleration is limited so the shot lead stays accurate */
+    public void setShooting(boolean shooting){
+        this.shooting = shooting;
+    }
+
     public void Teleop(double heading){ //Code to be run in Teleop Mode void Loop at top level
         Teleop(heading, -gamepad.left_stick_y,-gamepad.left_stick_x,-gamepad.right_stick_x);
     }
@@ -75,13 +84,34 @@ public class Drivetrain{
         double PowerBL = 0;
         double PowerBR = 0;
 
-        if(gamepad.right_bumper){
+        if(gamepad.right_bumper || shooting){
             dampSpeedRatio = 1 - 0.6;
             dampTurnRatio = -0.6 + 0.3;
         }else{
             dampSpeedRatio = 1;
             dampTurnRatio = -0.6;
         }
+        double dt = Math.min(loopTimer.seconds(), 0.1);
+        loopTimer.reset();
+        x *= dampSpeedRatio;
+        y *= dampSpeedRatio;
+        if(shooting){
+            // drop straight to the slow mode limit, then limit acceleration from there
+            double speed = Math.hypot(cmdX, cmdY);
+            if(speed > dampSpeedRatio){
+                cmdX *= dampSpeedRatio / speed;
+                cmdY *= dampSpeedRatio / speed;
+            }
+            double maxChange = RobotConstants.SHOOT_ACCEL / RobotConstants.DRIVE_MAX_SPEED * dt;
+            double change = Math.hypot(x - cmdX, y - cmdY);
+            if(change > maxChange){
+                x = cmdX + (x - cmdX) * maxChange / change;
+                y = cmdY + (y - cmdY) * maxChange / change;
+            }
+        }
+        cmdX = x;
+        cmdY = y;
+
         if(gamepad.dpad_up){
             headingOffset = heading;
         }
@@ -93,10 +123,10 @@ public class Drivetrain{
 
             double turn     =  0.8 * -gamepad.right_stick_x;
 
-            PowerFL = dampSpeedRatio*(axial - lateral) + turn*dampTurnRatio;
-            PowerFR = dampSpeedRatio*(axial + lateral) - turn*dampTurnRatio;
-            PowerBL = dampSpeedRatio*(axial + lateral) + turn*dampTurnRatio;
-            PowerBR = dampSpeedRatio*(axial - lateral) - turn*dampTurnRatio;
+            PowerFL = (axial - lateral) + turn*dampTurnRatio;
+            PowerFR = (axial + lateral) - turn*dampTurnRatio;
+            PowerBL = (axial + lateral) + turn*dampTurnRatio;
+            PowerBR = (axial - lateral) - turn*dampTurnRatio;
 
             // Normalize the values so no wheel power exceeds 100%
             max = Math.max(Math.abs(PowerFL), Math.abs(PowerFR));
@@ -117,10 +147,10 @@ public class Drivetrain{
         }
         else{
 
-            PowerFL = (y - x) * dampSpeedRatio + dampTurnRatio * r;
-            PowerFR = (y + x) * dampSpeedRatio - dampTurnRatio * r;
-            PowerBL = (y + x) * dampSpeedRatio + dampTurnRatio * r;
-            PowerBR = (y - x) * dampSpeedRatio - dampTurnRatio * r;
+            PowerFL = (y - x) + dampTurnRatio * r;
+            PowerFR = (y + x) - dampTurnRatio * r;
+            PowerBL = (y + x) + dampTurnRatio * r;
+            PowerBR = (y - x) - dampTurnRatio * r;
 
             double maxFront = Math.max(PowerFL, PowerFR);
             double maxBack = Math.max(PowerBL, PowerBR);
