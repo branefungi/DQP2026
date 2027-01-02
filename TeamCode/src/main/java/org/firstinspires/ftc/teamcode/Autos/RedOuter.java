@@ -47,7 +47,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
-@Autonomous(name = "RED Outer", group = "Autos")
+@Autonomous(name = "RED Basic", group = "Autos")
 public class RedOuter extends LinearOpMode {
     private Follower follower;
     private final PoseFactory p = PoseFactory.degrees();

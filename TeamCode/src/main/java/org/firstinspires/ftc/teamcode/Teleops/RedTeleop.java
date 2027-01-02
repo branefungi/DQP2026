@@ -74,6 +74,7 @@ public class RedTeleop extends LinearOpMode {
     double fwPower2 = 0;
     double FWVal1 = 1450;
     double FWVal2 = 1000;
+    double transferTarget = 0.85;
     boolean flowerDown = false;
     boolean lbDown = false;
     boolean FWPressed = false;
@@ -599,7 +600,7 @@ public class RedTeleop extends LinearOpMode {
             double[] shot = toShot(range, offAxis);
             FWTarget1 = shot[0];
             flapPos = shot[1];
-
+            transferTarget = shot[2];
             /*
             if (gamepad1.dpad_up) {
                 qorl = true;
@@ -628,17 +629,16 @@ public class RedTeleop extends LinearOpMode {
             }
 
             // checked every loop, so feeding pauses between balls until the wheel and aim are ready again
-            speedReady = Math.abs(FWV1 - FWTarget1) <= FW_TOLERANCE && Math.abs(FWV2 - FWTarget1) <= FW_TOLERANCE;
-            if(speedReady && aimReady) {
+            //speedReady = Math.abs(FWV1 - FWTarget1) <= FW_TOLERANCE && Math.abs(FWV2 - FWTarget1) <= FW_TOLERANCE;
+            if(speedReady || Math.abs(FWV1 - FWTarget1) <= FW_TOLERANCE && Math.abs(FWV2 - FWTarget1) <= FW_TOLERANCE) {
+                speedReady = true;
                 intakePower = feedPower;
-                transferPower = 0.9;
+                transferPower = transferTarget;
                 stopperPos = STOPPER_OPEN;
-            } else {
-                intakePower = 0;
-                transferPower = 0;
             }
         } else {
             stopperPos = STOPPER_CLOSED; // closed 0.61
+            speedReady = false;
             if(idle) {
                 FWTarget1 *= 0.70;
             } else{

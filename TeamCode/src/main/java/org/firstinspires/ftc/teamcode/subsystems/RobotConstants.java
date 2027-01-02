@@ -17,20 +17,20 @@ public final class RobotConstants {
     public static final String FLAP_SERVO = "flap";
     public static final String WEBCAM = "Webcam 1";
     public static final String FLOWER_THING = "flower thing";
-    public static final double FLOWER_UP = 0.25;
+    public static final double FLOWER_UP = 0.35;
     public static final double FLOWER_DOWN = 0.8;
-    public static double HIVE_OFFSET = 0.0;
+    public static double HIVE_OFFSET = 1.0;
     public static double HIVE_A_INTO_DEG = 180.0;
     public static double HIVE_S_INTO_DEG = 0.0;
     public static final double FLYWHEEL_P = 250;
     public static final double FLYWHEEL_I = 0;
     public static final double FLYWHEEL_D = 0;
     public static final double FLYWHEEL_F = 13.9;
-    public static final double FW_TOLERANCE = 30; // rpm
-    public static final double TURRET_CENTER = 0.6666;
-    public static final double TURRET_STARTING_ANGLE = 0.0; // starting degrees from straight forward, clockwise is negative
-    public static final double TURRET_MIN_TICKS = 0.03;
-    public static final double TURRET_MAX_TICKS = 0.83;
+    public static final double FW_TOLERANCE = 11; // rpm
+    public static final double TURRET_CENTER = 0.5;
+    public static final double TURRET_STARTING_ANGLE = -90; // starting degrees from straight forward, clockwise is negative
+    public static final double TURRET_MIN_TICKS = 0.1;
+    public static final double TURRET_MAX_TICKS = 0.95;
     public static final double TURRET_TICKS_PER_DEGREE = 0.5/180.0;
     public static final double CAMERA_HEIGHT = 16.25; //camera inches above the ground
     public static double CAMERA_RANGE_CORRECTION = 10; // in, the camera reads the goal this much too close (tape measured)
@@ -95,13 +95,30 @@ public final class RobotConstants {
             {45,1390,0.5},
             {50,1425,0.5},
             {55,1432,0.5},
-            {60,1525,0.5},
-            {65,1500,0.5},
-            {70,1540,0.5},
-            {75,1570,0.5},
-            {80,1662,0.5},
-            {85,1660,0.5},
-            {90,1755,0.5},
+            {60,1535,0.45},  //start of the change
+            {65,1510,0.45},
+            {70,1550,0.45},
+            {75,1580,0.45},
+            {80,1672,0.45},
+            {85,1670,0.45},
+            {90,1765,0.45}
+    };
+    private static final double[][] SHOTS = {
+            {20,1360,0.75, 1},//checked
+            //{25,1350,0.8},
+            {30,1365,0.58, 1}, //checked
+            //{35,1320,0.65},
+            {40,1385,0.5, 1}, //checked
+            //{45,1390,0.5},
+            {50,1443,0.39, 0.9},//checked
+            //{55,1432,0.5},
+            {60,1530,0.17, 0.9},//checked
+            //{65,1510,0.45},
+            {70,1560,0.09, 0.85},//checked
+            //{75,1580,0.45},
+            {80,1590,0.12, 0.85},//checked
+            //{85,1670,0.45},
+            {90,1680,0.13, 0.85}
     };
 
     private static final double[][] AIR_TIME = {
@@ -144,14 +161,18 @@ public final class RobotConstants {
     public static double[] toShot(double range, double offAxis) {
         double speed;
         double flap;
-        if(range < 40){
-            speed = interp(SHOTS_CLOSE, range, 1);
-            flap = interp(SHOTS_CLOSE, range, 2);
-        }else{
-            speed = interp(SHOTS_FAR, range, 1);
-            flap = interp(SHOTS_FAR, range, 2);
-        }
+        double transfer;
+        speed = interp(SHOTS, range, 1);
+        flap = interp(SHOTS, range, 2);
+        transfer = interp(SHOTS, range, 3);
+//        if(range < 40){
+//            speed = interp(SHOTS_CLOSE, range, 1);
+//            flap = interp(SHOTS_CLOSE, range, 2);
+//        }else{
+//            speed = interp(SHOTS_FAR, range, 1);
+//            flap = interp(SHOTS_FAR, range, 2);
+//        }
 
-        return new double[]{speed, flap-FLAP_OFFSET};
+        return new double[]{speed, flap, transfer};
     }
 }
